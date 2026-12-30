@@ -3,21 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" type="image/x-icon" href="/TAKAFOL/favicon.ico">
-  <title>منظومة إدارة وتسليم بطاقات تكافل وكرامة</title>
+  <meta name="theme-color" content="#102d50">
+  <link rel="icon" type="image/x-icon" href="./favicon.ico">
+  <link rel="icon" type="image/png" href="./assets/takaful-logo.png">
+  <title>منظومة تكافل وكرامة | مصر القديمة</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div>
+    <div class="brand"><img class="brand-logo" src="./assets/takaful-logo.png" alt="شعار تكافل وكرامة"><div>
       <h1>منظومة تكافل وكرامة</h1>
       <p>إدارة المستفيدين وتسليم البطاقات – مصر القديمة</p>
-    </div>
+    </div></div>
     <button id="logoutBtn" class="secondary hidden">تسجيل الخروج</button>
   </header>
 
   <main class="container">
     <section id="loginPanel" class="panel login-panel">
+      <img class="login-logo" src="./assets/takaful-logo.png" alt="شعار تكافل وكرامة">
       <h2>تسجيل الدخول</h2>
       <label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" placeholder="name@example.com"></label>
       <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" placeholder="كلمة المرور"></label>
@@ -26,6 +29,7 @@
     </section>
 
     <section id="appPanel" class="hidden">
+      <div class="page-intro"><span class="eyebrow">لوحة المتابعة</span><h2>نظرة عامة على البطاقات</h2><p>تابع موقف التسليم والبيانات المسجلة من مكان واحد.</p></div>
       <div class="stats-grid">
         <article class="stat"><span>إجمالي البطاقات</span><strong id="totalCount">—</strong></article>
         <article class="stat"><span>تم التسليم</span><strong id="deliveredCount">—</strong></article>
