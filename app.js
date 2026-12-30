@@ -12,6 +12,22 @@ let submittedQuery = "";
 let lastReport = null;
 
 function message(text) { $("loginMessage").textContent = text; }
+
+function appDialog({title="تنبيه",message="",fields=[],confirmText="حسنًا",cancelText="إلغاء",showCancel=false}={}) {
+  return new Promise(resolve=>{
+    const modal=$("appModal"), fieldsBox=$("modalFields"), confirm=$("modalConfirm"), cancel=$("modalCancel");
+    $("modalTitle").textContent=title;$("modalMessage").textContent=message;fieldsBox.innerHTML="";
+    for(const field of fields){const wrap=document.createElement("label");wrap.textContent=field.label;const input=document.createElement("input");input.type=field.type||"text";input.value=field.value||"";input.placeholder=field.placeholder||"";input.autocomplete="off";input.required=!!field.required;input.dataset.field=field.name;wrap.appendChild(input);fieldsBox.appendChild(wrap);}
+    confirm.textContent=confirmText;cancel.textContent=cancelText;cancel.classList.toggle("hidden",!showCancel);modal.classList.remove("hidden");
+    const finish=value=>{modal.classList.add("hidden");confirm.removeEventListener("click",onConfirm);cancel.removeEventListener("click",onCancel);modal.removeEventListener("click",onBackdrop);document.removeEventListener("keydown",onKey);resolve(value);};
+    const onConfirm=()=>{const values={};for(const input of fieldsBox.querySelectorAll("input")){if(input.required&&!input.value.trim()){input.focus();return;}values[input.dataset.field]=input.value.trim();}finish(values);};
+    const onCancel=()=>finish(null);const onBackdrop=e=>{if(e.target===modal&&showCancel)finish(null);};const onKey=e=>{if(e.key==="Escape"&&showCancel)finish(null);};
+    confirm.addEventListener("click",onConfirm);cancel.addEventListener("click",onCancel);modal.addEventListener("click",onBackdrop);document.addEventListener("keydown",onKey);
+    const first=fieldsBox.querySelector("input");if(first)first.focus();else confirm.focus();
+  });
+}
+async function appNotice(title,message){await appDialog({title,message,confirmText:"حسنًا"});}
+
 function normalize(s="") {
   return String(s).trim().toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه")
     .replace(/[ً-ٰٟـ]/g, "").replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\s+/g," ");
@@ -93,14 +109,18 @@ async function updateDelivery(id,action){
   if(action==="deliver"){
     const missingPhone=!(b.phone||"").trim(),missingAddress=!(b.address||"").trim();
     if(missingPhone||missingAddress){
-      alert(`بيانات ناقصة: ${[missingPhone?"رقم الهاتف":null,missingAddress?"العنوان":null].filter(Boolean).join(" و")}. سنحفظ البيانات أولًا دون تسجيل التسليم.`);
-      const phone=missingPhone?prompt("أدخل رقم الهاتف لحفظه:",""):(b.phone||"");if(phone===null)return;
-      const address=missingAddress?prompt("أدخل العنوان لحفظه:",""):(b.address||"");if(address===null)return;
-      if(!String(phone).trim()||!String(address).trim())return alert("اكتب البيانات الناقصة أولًا. لم يتم تسجيل التسليم.");
+      const fields=[];
+      if(missingPhone)fields.push({name:"phone",label:"رقم الهاتف",type:"tel",placeholder:"أدخل رقم الهاتف",required:true});
+      if(missingAddress)fields.push({name:"address",label:"العنوان",placeholder:"أدخل العنوان بالتفصيل",required:true});
+      const values=await appDialog({title:"استكمال البيانات المطلوبة",message:`بيانات المستفيد غير مكتملة (${[missingPhone?"رقم الهاتف":null,missingAddress?"العنوان":null].filter(Boolean).join(" و")}). احفظ البيانات أولًا؛ لن يتم تسجيل الاستلام في هذه الخطوة.`,fields,confirmText:"حفظ البيانات",showCancel:true});
+      if(!values)return;
+      const phone=missingPhone?values.phone:(b.phone||"");const address=missingAddress?values.address:(b.address||"");
+      if(!String(phone).trim()||!String(address).trim())return appNotice("بيانات غير مكتملة","اكتب رقم الهاتف والعنوان المطلوبين. لم يتم تسجيل الاستلام.");
       const {error}=await supabase.from("beneficiaries").update({phone:String(phone).trim(),address:String(address).trim(),updated_at:new Date().toISOString()}).eq("id",id);
-      if(error)return alert("تعذر حفظ البيانات: "+error.message);
+      if(error)return appNotice("تعذر حفظ البيانات",error.message);
       await logOperation(id,"complete_contact_before_delivery",{phone_added:missingPhone,address_added:missingAddress});
-      await loadBeneficiaries();await loadAuditLog();alert("تم حفظ البيانات بنجاح. حالة المستفيد ما زالت (لم يستلم). ابحث عنه واضغط تأكيد التسليم مرة أخرى.");return;
+      await loadBeneficiaries();await loadAuditLog();
+      await appNotice("تم حفظ البيانات بنجاح","تم حفظ بيانات المستفيد، وحالته ما زالت (لم يستلم). راجع البيانات ثم اضغط تأكيد الاستلام مرة أخرى عند جاهزيتك.");return;
     }
     const duplicate=allBeneficiaries.find(x=>x.id!==id&&normalizeDigits(x.national_id)===normalizeDigits(b.national_id)&&x.card_type===b.card_type);
     if(duplicate)return alert("تم إيقاف التسليم: يوجد سجل آخر بنفس الرقم القومي ونوع البطاقة. راجع التكرار قبل المتابعة.");
