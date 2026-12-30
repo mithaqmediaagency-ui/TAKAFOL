@@ -40,7 +40,7 @@
       <section class="panel">
         <div class="section-heading">
           <h2>المستفيدون</h2>
-          <button id="refreshBtn" class="secondary">تحديث البيانات</button>
+          <div class="toolbar-actions"><button id="refreshBtn" class="secondary">تحديث البيانات</button><button id="backupBtn" class="secondary">نسخة احتياطية JSON</button><button id="exportBtn" class="secondary">تصدير CSV (يفتح في Excel)</button></div>
         </div>
         <div class="filters">
           <input id="searchInput" placeholder="اكتب الاسم أو الرقم القومي أو الهاتف">
@@ -71,8 +71,14 @@
       </section>
 
       <section class="panel">
-        <div class="section-heading"><h2>تقرير التسليم اليومي</h2><button id="reportBtn">إصدار تقرير اليوم</button></div>
-        <p id="reportOutput" class="report-output">سيظهر ملخص تسليمات اليوم هنا.</p>
+        <div class="section-heading"><h2>تقرير التسليم اليومي والمتبقي</h2><div class="toolbar-actions"><button id="reportBtn">تحديث التقرير</button><button id="printBtn" class="secondary">طباعة التقرير</button></div></div>
+        <p id="reportOutput" class="report-output">سيظهر ملخص تسليمات اليوم والمتبقي حسب المنطقة ونوع البطاقة هنا.</p>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading"><h2>سجل العمليات الأخير</h2><button id="auditRefreshBtn" class="secondary">تحديث السجل</button></div>
+        <p class="muted">يسجل التسليم والإلغاء وتعديل البيانات دون عرض أسماء الموظفين.</p>
+        <ul id="auditList"><li>سيظهر سجل العمليات هنا.</li></ul>
       </section>
 
       <section class="panel">
