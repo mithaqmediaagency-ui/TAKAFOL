@@ -9,10 +9,46 @@ const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : nu
 
 const $ = (id) => document.getElementById(id);
 let allBeneficiaries = [];
+let searchSubmitted = false;
+let submittedQuery = "";
 
 function message(text) { $("loginMessage").textContent = text; }
 function normalize(s="") {
-  return String(s).trim().toLowerCase().replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/\s+/g," ");
+  return String(s).trim().toLowerCase()
+    .replace(/[أإآ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه")
+    .replace(/[ً-ٰٟـ]/g, "")
+    .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/\s+/g," ");
+}
+function normalizeDigits(s="") {
+  return String(s).replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^0-9]/g, "");
+}
+function editDistance(a, b, limit=1) {
+  if (Math.abs(a.length-b.length) > limit) return limit+1;
+  let prev = Array.from({length:b.length+1}, (_,i)=>i);
+  for (let i=1;i<=a.length;i++) {
+    const cur=[i]; let rowMin=i;
+    for (let j=1;j<=b.length;j++) {
+      cur[j]=Math.min(cur[j-1]+1, prev[j]+1, prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      rowMin=Math.min(rowMin,cur[j]);
+    }
+    if (rowMin>limit) return limit+1;
+    prev=cur;
+  }
+  return prev[b.length];
+}
+function matchesQuery(b, rawQuery) {
+  const qName=normalize(rawQuery).replace(/[^\p{L}\p{N}]/gu, "");
+  const qDigits=normalizeDigits(rawQuery);
+  if (!qName && !qDigits) return false;
+  const name=normalize(b.full_name).replace(/[^\p{L}\p{N}]/gu, "");
+  const nameParts=normalize(b.full_name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const nationalId=normalizeDigits(b.national_id);
+  const phone=normalizeDigits(b.phone || "");
+  const nameMatch = qName && (name.includes(qName) || (qName.length>=3 && (nameParts.some(part => editDistance(part,qName,1)<=1) || editDistance(name,qName,1)<=1)));
+  const idMatch = qDigits && (nationalId.includes(qDigits) || (qDigits.length>=13 && editDistance(nationalId,qDigits,1)<=1));
+  const phoneMatch = qDigits && phone.includes(qDigits);
+  return Boolean(nameMatch || idMatch || phoneMatch);
 }
 function esc(s="") {
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -39,7 +75,14 @@ $("logoutBtn").addEventListener("click", async () => {
   $("logoutBtn").classList.add("hidden");
 });
 $("refreshBtn").addEventListener("click", loadBeneficiaries);
-$("searchInput").addEventListener("input", renderBeneficiaries);
+$("searchBtn").addEventListener("click", () => {
+  submittedQuery = $("searchInput").value.trim();
+  searchSubmitted = submittedQuery.length > 0;
+  renderBeneficiaries();
+});
+$("searchInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") $("searchBtn").click();
+});
 ["statusFilter","typeFilter","areaFilter"].forEach(id => $(id).addEventListener("change", renderBeneficiaries));
 $("reportBtn").addEventListener("click", renderDailyReport);
 
@@ -58,21 +101,24 @@ async function loadBeneficiaries() {
     return;
   }
   allBeneficiaries = data || [];
+  searchSubmitted = false; submittedQuery = "";
+  $("searchInput").value = "";
   renderBeneficiaries();
   renderStats();
   renderMissing();
 }
 function filtered() {
-  const q = normalize($("searchInput").value);
+  if (!searchSubmitted) return [];
+  const q = submittedQuery;
   const status = $("statusFilter").value, type = $("typeFilter").value, area = $("areaFilter").value;
   return allBeneficiaries.filter(b => {
-    const hay = normalize(`${b.full_name} ${b.national_id} ${b.phone || ""}`);
-    return (!q || hay.includes(q)) &&
+    return matchesQuery(b, q) &&
       (status==="all" || (status==="delivered" ? b.status==="delivered" : b.status!=="delivered")) &&
       (type==="all" || b.card_type===type) && (area==="all" || b.area===area);
   });
 }
 function renderBeneficiaries() {
+  if (!searchSubmitted) { $("beneficiariesBody").innerHTML = `<tr><td colspan="8">اكتب الاسم أو الرقم القومي أو الهاتف ثم اضغط بحث لعرض النتائج.</td></tr>`; return; }
   const rows = filtered();
   $("beneficiariesBody").innerHTML = rows.length ? rows.map(b => `
     <tr>
@@ -88,10 +134,45 @@ function renderBeneficiaries() {
 }
 async function updateDelivery(id, action) {
   const delivered = action === "deliver";
-  const patch = delivered
-    ? {status:"delivered", delivered_at:new Date().toISOString(), delivery_source:"system"}
-    : {status:"not_delivered", delivered_at:null, delivery_source:null};
-  if (!confirm(delivered ? "تأكيد تسليم البطاقة؟" : "تأكيد إلغاء التسليم؟")) return;
+  const beneficiary = allBeneficiaries.find(item => item.id === id);
+  if (!beneficiary) return alert("لم يتم العثور على بيانات المستفيد. حدّث الصفحة وحاول مرة أخرى.");
+
+  let patch;
+  if (delivered) {
+    // قبل التسليم، اطلب استكمال الهاتف والعنوان إذا كان أي منهما ناقصًا.
+    let phone = (beneficiary.phone || "").trim();
+    let address = (beneficiary.address || "").trim();
+
+    if (!phone || !address) {
+      const missing = [!phone ? "رقم الهاتف" : null, !address ? "العنوان" : null].filter(Boolean).join(" و");
+      alert(`تنبيه: بيانات المستفيد ناقصة (${missing}). أكمل البيانات الناقصة قبل تأكيد الاستلام.`);
+      if (!phone) {
+        const value = prompt("اكتب رقم هاتف المستفيد:", "");
+        if (value === null) return;
+        phone = value.trim();
+        if (!phone) return alert("لا يمكن إتمام التسليم قبل إدخال رقم الهاتف.");
+      }
+      if (!address) {
+        const value = prompt("اكتب عنوان المستفيد:", "");
+        if (value === null) return;
+        address = value.trim();
+        if (!address) return alert("لا يمكن إتمام التسليم قبل إدخال العنوان.");
+      }
+    }
+
+    if (!confirm("هل راجعت الاسم والرقم القومي والبيانات؟ تأكيد تسليم البطاقة؟")) return;
+    patch = {
+      phone,
+      address,
+      status: "delivered",
+      delivered_at: new Date().toISOString(),
+      delivery_source: "system"
+    };
+  } else {
+    if (!confirm("تأكيد إلغاء التسليم؟")) return;
+    patch = {status:"not_delivered", delivered_at:null, delivery_source:null};
+  }
+
   const { error } = await supabase.from("beneficiaries").update(patch).eq("id", id);
   if (error) return alert("لم يتم حفظ العملية: " + error.message);
   await loadBeneficiaries();
