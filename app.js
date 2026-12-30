@@ -2,8 +2,8 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 
 // ضع بيانات مشروع Supabase هنا بعد إنشائه.
 // استخدم Project URL و anon/publishable key فقط في الواجهة، ولا تضع service_role key هنا.
-const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY";
+const SUPABASE_URL = "https://otrrvhhkpdkeukgpehxp.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_fa_gdisJSRn-SsUU4uuxqQ_ateWXSqw";
 const configured = !SUPABASE_URL.startsWith("YOUR_") && !SUPABASE_ANON_KEY.startsWith("YOUR_");
 const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
